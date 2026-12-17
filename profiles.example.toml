@@ -1,0 +1,25 @@
+# Profiles for the herdr-profiles plugin. Each [profiles.<name>] table is one
+# entry in the picker. Uncomment and edit.
+
+# [profiles.personal]
+# description = "Personal GitHub"
+# cwd = "~/Documents/personal"          # optional; default follows the current space
+#
+# [profiles.personal.git]               # optional; every key is optional too
+# name = "Your Name"
+# email = "you@example.com"
+# ssh_key = "~/.ssh/id_ed25519"         # the only key git will offer over SSH
+#
+# [profiles.personal.env]               # optional; any variables you like
+# GH_CONFIG_DIR = "~/.config/gh"        # a leading ~/ is expanded
+
+# [profiles.work]
+# description = "Work GitHub"
+#
+# [profiles.work.git]
+# name = "Your Name"
+# email = "you@work.example"
+# ssh_key = "~/.ssh/id_ed25519_work"
+#
+# [profiles.work.env]
+# GH_CONFIG_DIR = "~/.config/gh-work"   # a separate `gh` login
