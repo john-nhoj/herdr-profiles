@@ -1,0 +1,13 @@
+{
+  "place": "none",
+  "title": "Profiles",
+  "overlay": { "kind": "dialog", "width": 520, "height": 470 },
+  "palette": [
+    {
+      "title": "New space with profile",
+      "command": "mod.open",
+      "args": { "name": "profiles" },
+      "words": "profile git identity account environment"
+    }
+  ]
+}

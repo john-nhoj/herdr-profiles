@@ -9,7 +9,15 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import files
 import install
-from core import ProfileError, config_file, load_profiles
+from core import (
+    ProfileError,
+    config_file,
+    default_profile,
+    load_config,
+    load_profiles,
+    pin_profile,
+    write_record,
+)
 
 SAMPLE = """\
 # my profiles
@@ -103,6 +111,48 @@ class Profiles(Base):
             self.assertEqual(config_file().read_text(), source)
 
 
+class Default(Base):
+    def default(self):
+        return default_profile(load_config())
+
+    def test_set_change_and_remove(self):
+        config_file().write_text(SAMPLE)
+        for name in ("work", "a b"):
+            files.save_default(name)
+            self.assertEqual(self.default(), name)
+        files.save_default(None)
+        self.assertEqual(config_file().read_text().strip(), SAMPLE.strip())
+
+    def test_survives_other_edits_and_goes_with_its_profile(self):
+        config_file().write_text(SAMPLE.replace("[profiles.fake]", "plain"))
+        files.save_default("work")
+        files.save_profile("personal", {"description": "P"})
+        files.delete_profile("personal")
+        self.assertEqual(self.default(), "work")
+        files.delete_profile("work")
+        self.assertIsNone(self.default())
+
+    def test_unknown_profile(self):
+        with self.assertRaises(ProfileError):
+            files.save_default("nope")
+        config_file().write_text('default = "nope"\n[profiles.a]\n')
+        with self.assertRaises(ProfileError):
+            self.default()
+
+    def test_a_space_keeps_the_default_it_started_with(self):
+        config_file().write_text("[profiles.a]\n[profiles.b]\n")
+        early, late, none = (self.home / "spaces" / n for n in ("1", "2", "3"))
+        self.assertIsNone(pin_profile(early))
+        self.assertFalse(early.exists())
+        write_record(none, "")
+        files.save_default("a")
+        self.assertEqual(pin_profile(early), "a")
+        files.save_default("b")
+        self.assertEqual(pin_profile(early), "a")
+        self.assertEqual(pin_profile(late), "b")
+        self.assertEqual(pin_profile(none), "")
+
+
 class Blocks(Base):
     def test_round_trip(self):
         for source in ("", "a\n", "a\n\nb\n"):
@@ -152,6 +202,34 @@ class Setup(Base):
     def test_shortcut_is_valid_toml(self):
         entry = tomllib.loads(install.shortcut_lines("prefix+a"))["keys"]["command"][0]
         self.assertEqual(entry["command"], install.ACTION)
+
+    def test_newer_hook_is_kept(self):
+        path = Path(os.environ["HERDR_PLUGIN_CONFIG_DIR"]) / "hook.sh"
+        path.write_text(f"# Hook version {install.HOOK_VERSION + 1}\n")
+        install.write_hook()
+        self.assertEqual(len(path.read_text().splitlines()), 1)
+        path.write_text("# from 0.2.0\n")
+        install.write_hook()
+        self.assertIn("Hook version", path.read_text())
+
+
+class AppMod(Base):
+    def test_add_and_refresh(self):
+        install.refresh_app_mod()
+        self.assertFalse(install.mod_dir().exists())
+        install.add_app_mod()
+        for name in (*install.BACKEND, "main.js", "mod.json"):
+            self.assertTrue((install.mod_dir() / name).is_file(), name)
+        (install.mod_dir() / "main.js").write_text("old")
+        install.refresh_app_mod()
+        self.assertNotEqual((install.mod_dir() / "main.js").read_text(), "old")
+
+    def test_other_mod_with_the_name_is_left_alone(self):
+        install.mod_dir().mkdir(parents=True)
+        (install.mod_dir() / "main.js").write_text("theirs")
+        with self.assertRaises(ProfileError):
+            install.add_app_mod()
+        self.assertEqual((install.mod_dir() / "main.js").read_text(), "theirs")
 
 
 if __name__ == "__main__":

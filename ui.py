@@ -6,11 +6,11 @@ import shlex
 import shutil
 import subprocess
 import textwrap
-from pathlib import Path
 
 import files
 import install
-from core import ProfileError, config_file, load_profiles, profile_cwd, profile_env, state_dir
+import spaces
+from core import ProfileError, config_file, default_profile, load_config, load_profiles, profile_cwd, profile_env, state_dir
 
 ESC, ENTER, TAB = "\x1b", ("\n", "\r", curses.KEY_ENTER), "\t"
 BACKSPACE = ("\x7f", "\b", curses.KEY_BACKSPACE)
@@ -195,13 +195,23 @@ def setup(view):
         view.line(2, f"Shortcut     {install.current_shortcut() or 'not added'}")
         hook = install.short(rc) if install.hook_installed() else "not added"
         view.line(3, f"Shell hook   {hook}")
-        view.line(5, f"Backups of changed files: {install.short(state_dir() / 'backups')}", curses.A_DIM)
-        view.finish("enter profiles   u undo setup   esc close", note)
+        has_app = install.app_home().is_dir()
+        if has_app:
+            view.line(4, f"Herdr App    {'added' if install.app_mod_installed() else 'not added'}")
+        view.line(6, f"Backups of changed files: {install.short(state_dir() / 'backups')}", curses.A_DIM)
+        add = "a add to Herdr App   " if has_app and not install.app_mod_installed() else ""
+        view.finish(f"enter profiles   {add}u undo setup   esc close", note)
         key = view.key()
         if key in ENTER:
             return True
         if key == ESC:
             return False
+        if key == "a" and has_app:
+            try:
+                install.add_app_mod()
+                note = 'Added. In the app, open the command palette and type "profile".'
+            except (ProfileError, OSError) as e:
+                note = str(e)
         if key == "u" and confirm(
             view,
             "Undo setup?",
@@ -218,12 +228,6 @@ def setup(view):
 # --- Profile form ----------------------------------------------------------
 
 
-def ssh_keys():
-    """Private keys, recognised by their .pub file so none has to be opened."""
-    found = sorted((Path.home() / ".ssh").glob("*.pub"))
-    return [install.short(p.with_suffix("")) for p in found if p.with_suffix("").is_file()]
-
-
 def edit_profile(view, name=None):
     """Create a profile, or change `name`. Returns the saved profile's name."""
     profile = load_profiles().get(name, {}) if name else {}
@@ -238,7 +242,7 @@ def edit_profile(view, name=None):
         "description": Field("Description", initial(profile, "description"), "optional"),
         "git.name": Field("Git name", initial(git, "name"), "from your git config"),
         "git.email": Field("Git email", initial(git, "email"), "from your git config"),
-        "git.ssh_key": Field("SSH key", initial(git, "ssh_key"), "ssh default", ssh_keys()),
+        "git.ssh_key": Field("SSH key", initial(git, "ssh_key"), "ssh default", install.ssh_keys()),
         "cwd": Field("Folder", initial(profile, "cwd"), "same as the current space"),
     }
     order = list(fields)
@@ -310,30 +314,42 @@ def pick(view, create_space):
             profiles = load_profiles()
         except ProfileError as e:
             profiles, error = {}, str(e)
-        names = list(profiles)
+        try:
+            default = default_profile(load_config())
+        except ProfileError as e:
+            default, error = None, error or str(e)
+        # With a default there has to be a way to open a space without one.
+        names = [*profiles, *([""] if default else [])]
         selected = max(0, min(selected, len(names) - 1))
 
         view.start("New space with profile")
-        rows = max(view.screen.getmaxyx()[0] - 6, 1)
+        rows = max(view.screen.getmaxyx()[0] - 8, 1)
         top = max(0, selected - rows + 1)
         pad = max(map(len, names), default=0)
         if not names and not error:
             view.line(2, "No profiles yet. Press n to add one.")
         for y, name in enumerate(names[top : top + rows]):
             style = curses.A_REVERSE if top + y == selected else curses.A_NORMAL
+            if not name:
+                view.line(2 + y, " No profile ", style)
+                continue
             description = profiles[name].get("description", "")
-            view.line(2 + y, f" {name:<{pad}}  {description} ", style)
+            mark = "* " if name == default else "  "
+            view.line(2 + y, f" {mark}{name:<{pad}}  {description} ", style)
+        if default:
+            view.line(4 + min(rows, len(names)), "* default for new spaces", curses.A_DIM)
         warning = ""
         if "hook" in setup_missing():
             warning = "New tabs won't use the profile until setup is done. Press s."
         view.finish(
-            "enter open  n new  c change  d delete  e edit file  s setup  esc close",
+            "enter open  n new  c change  d delete  m default  e file  s setup  esc close",
             error or warning,
         )
 
         key = view.key()
         error = ""
         name = names[selected] if names else None
+        is_none_row = name == ""
         try:
             if key in (ESC, "q"):
                 return
@@ -352,6 +368,8 @@ def pick(view, create_space):
                     return
             elif key == "c" and name:
                 edit_profile(view, name)
+            elif key == "m" and name:
+                spaces.set_default(None if name == default else name)
             elif key == "d" and name:
                 if confirm(
                     view,
@@ -360,6 +378,9 @@ def pick(view, create_space):
                     "tabs there will show an error and use your default git identity.",
                 ):
                     files.delete_profile(name)
+            elif key in ENTER and is_none_row:
+                create_space("", {})
+                return
             elif key in ENTER and name:
                 create_space(name, profiles[name])
                 return

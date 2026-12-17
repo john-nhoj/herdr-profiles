@@ -9,7 +9,14 @@ import time
 import tomllib
 from pathlib import Path
 
-from core import ProfileError, config_file, parse_profiles, read_config, state_dir
+from core import (
+    ProfileError,
+    config_file,
+    parse_config,
+    parse_profiles,
+    read_config,
+    state_dir,
+)
 
 START = "# >>> herdr-profiles >>>"
 END = "# <<< herdr-profiles <<<"
@@ -138,13 +145,14 @@ def without_empty(profile):
     return {k: v for k, v in profile.items() if v != {}}
 
 
-def commit(lines, expected):
+def commit(lines, expected, default):
     content = "\n".join(lines).strip("\n") + "\n"
     try:
         actual = parse_profiles(content)
+        same_default = parse_config(content).get("default") == default
     except ProfileError:
-        actual = None
-    if actual is None or {k: without_empty(v) for k, v in actual.items()} != {
+        actual, same_default = None, False
+    if not same_default or {k: without_empty(v) for k, v in actual.items()} != {
         k: without_empty(v) for k, v in expected.items()
     }:
         raise ProfileError(
@@ -174,7 +182,32 @@ def save_profile(name, values):
             table[key] = value
         else:
             table.pop(key, None)
-    commit(lines, expected)
+    commit(lines, expected, parse_config(source).get("default"))
+
+
+def set_default_line(lines, name):
+    """`default` is a top-level key, so it has to come before the first table."""
+    end = next((i for i, line in enumerate(lines) if line.lstrip()[:1] == "["), len(lines))
+    for i in range(end):
+        try:
+            present = "default" in tomllib.loads(lines[i])
+        except tomllib.TOMLDecodeError:
+            continue
+        if present:
+            lines[i : i + 1] = [f"default = {quote(name)}"] if name else []
+            return
+    if name:
+        lines[0:0] = [f"default = {quote(name)}", ""]
+
+
+def save_default(name):
+    source = read_config()
+    profiles = parse_profiles(source)
+    if name and name not in profiles:
+        raise ProfileError(f"There is no profile named {name}.")
+    lines = source.splitlines()
+    set_default_line(lines, name)
+    commit(lines, profiles, name)
 
 
 def delete_profile(name):
@@ -185,5 +218,9 @@ def delete_profile(name):
     for path, start, end in reversed(list(blocks(lines))):
         if path[:2] == ("profiles", name):
             del lines[start:end]
+    default = parse_config(source).get("default")
+    if default == name:
+        default = None
+        set_default_line(lines, None)
     backup(config_file())
-    commit(lines, expected)
+    commit(lines, expected, default)

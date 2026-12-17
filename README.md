@@ -2,7 +2,8 @@
 
 A [Herdr](https://herdr.dev) plugin that opens spaces with a named profile: a git
 identity, an SSH key, and any environment variables you want. Every tab, split,
-and restored pane in the space uses the same profile.
+and restored pane in the space uses the same profile. It works in Herdr in the
+terminal and in the Herdr App, with the same profiles.
 
 Needs Herdr 0.9.5+, Python 3.11+, git 2.31+, and bash or zsh, on Linux or macOS.
 
@@ -25,6 +26,35 @@ and asks before making it:
 
 It saves a backup of each file it changes.
 
+## Herdr App
+
+The app has its own extension format, so the plugin comes with a mod for it. Add
+it on the computer that runs the app:
+
+- **With the plugin installed there:** open the picker in terminal Herdr, then
+  press `s` and `a`.
+- **Without it:**
+
+  ```bash
+  git clone https://github.com/john-nhoj/herdr-profiles.git
+  python3 herdr-profiles/herdr_profiles.py install-app
+  ```
+
+Then open the command palette in the app and choose **New space with profile**.
+The first time, it offers to add the shell hook.
+
+Profiles belong to the machine whose terminals use them. For a space on another
+machine, choose that machine at the top of the window: it needs Python 3.11+ and
+its own SSH keys, but nothing has to be installed there first.
+
+For a shortcut, add one to `global` in `~/.config/herdr-app/keys.json`:
+
+```json
+"ctrl-shift-a": "mod.open:profiles"
+```
+
+To remove the mod, delete `~/.config/herdr-app/mods/profiles`.
+
 ## Use
 
 Press the shortcut, choose a profile, and press enter.
@@ -35,10 +65,25 @@ Press the shortcut, choose a profile, and press enter.
 | `n` | Create a profile |
 | `c` | Change the selected profile |
 | `d` | Delete the selected profile |
+| `m` | Make the selected profile the default, or stop using it as the default |
 | `e` | Edit `profiles.toml` in your editor |
 | `s` | Open setup |
 
 To check a space, run `echo $HERDR_PROFILE` and `git config user.email` in it.
+
+## Default profile
+
+Press `m` on a profile (in the Herdr App, click **Make default**) and every space
+opened after that uses it, however you open it: Herdr's own shortcut, a worktree,
+or the app.
+
+- Choosing a profile in the picker still overrides the default. To open a space
+  without any, choose **No profile**.
+- A space keeps the profile it started with, even if you change the default later.
+- Spaces already open when you first set a default stay without a profile.
+- Each machine has its own default.
+
+It's the `default = "work"` line at the top of `profiles.toml`.
 
 ## Profiles file
 
@@ -78,8 +123,11 @@ rows = [["state_icon", "workspace"], ["branch", "git_status", "$profile"]]
 ## Good to know
 
 - Changes to a profile apply to new shells, not to ones already open.
-- Spaces opened any other way have no profile. That includes worktrees created
-  from a space that has one.
+- Without a default, only spaces opened from the picker have a profile.
+- A worktree gets the default profile, not the profile of the space it was
+  created from.
+- In the Herdr App, helpers that an agent starts with `hc run` don't get the
+  profile. Herdr starts those outside the agent's environment.
 - `profiles.toml` is plain text. The plugin creates it readable only by you.
 
 ## Update and uninstall
