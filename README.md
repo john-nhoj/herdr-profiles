@@ -22,16 +22,6 @@ Needs Herdr 0.9.5+, Python 3.11+, git 2.31+, and bash or zsh, on Linux or macOS.
    herdr plugin link ./herdr-profiles
    ```
 
-   While this repository is private, `herdr plugin install` needs git access to
-   it. Herdr clones over HTTPS, so if you use SSH keys with GitHub, tell git to
-   use SSH instead:
-
-   ```bash
-   git config --global url."git@github.com:".insteadOf "https://github.com/"
-   ```
-
-   That setting applies to every GitHub HTTPS URL git uses on the machine.
-
 2. Add a key to `~/.config/herdr/config.toml`, then run `herdr server reload-config`:
 
    ```toml
@@ -115,3 +105,7 @@ git pull                                 # linked clone
 ```bash
 herdr plugin log list --plugin john-nhoj.profiles
 ```
+
+## License
+
+[MIT](LICENSE)
