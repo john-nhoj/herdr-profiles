@@ -1,6 +1,6 @@
 id = "john-nhoj.profiles"
 name = "Profiles"
-version = "0.1.0"
+version = "0.2.0"
 min_herdr_version = "0.9.5"
 description = "Open spaces with named profiles: environment variables and git identities"
 platforms = ["linux", "macos"]
@@ -16,12 +16,26 @@ command = ["python3", "herdr_profiles.py", "sync"]
 id = "new-space"
 title = "New space with profile"
 contexts = ["global", "workspace"]
-command = ["python3", "herdr_profiles.py", "open-picker"]
+command = ["python3", "herdr_profiles.py", "open", "picker"]
+
+[[actions]]
+id = "setup"
+title = "Set up profiles"
+contexts = ["global"]
+command = ["python3", "herdr_profiles.py", "open", "setup"]
 
 [[panes]]
 id = "picker"
-title = "New space with profile"
+title = "Profiles"
 placement = "popup"
-width = 64
-height = 16
-command = ["python3", "herdr_profiles.py", "pick"]
+width = 80
+height = 20
+command = ["python3", "herdr_profiles.py", "picker"]
+
+[[panes]]
+id = "setup"
+title = "Profiles"
+placement = "popup"
+width = 80
+height = 20
+command = ["python3", "herdr_profiles.py", "setup"]
