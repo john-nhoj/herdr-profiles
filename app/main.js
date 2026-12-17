@@ -164,17 +164,26 @@ export default class Profiles extends View {
     for (const [key, , hint] of FIELDS) {
       const input = InputState.new({ value: profile?.[key] ?? "", placeholder: hint });
       input.on("submit", (_e, cx) => this.save(cx));
+      input.on("focus", () => { this.field = key; });
       this.inputs[key] = input;
     }
     const first = profile ? "description" : "name";
+    this.field = first;
     this.inputs[first].focus();
-    cx.timer.after(100, () => this.inputs?.[first]?.focus());
+    cx.timer.after(100, () => this.inputs?.[this.field]?.focus());
     cx.notify();
   }
 
   releaseInputs() {
     for (const input of Object.values(this.inputs ?? {})) input.release();
     this.inputs = null;
+  }
+
+  // Moves to the next field, or the previous one, and wraps around.
+  moveField(step) {
+    const keys = FIELDS.map(([key]) => key).filter((key) => key !== "name" || !this.editing);
+    this.field = keys[(keys.indexOf(this.field) + step + keys.length) % keys.length];
+    this.inputs[this.field].focus();
   }
 
   nextKey(cx) {
@@ -223,6 +232,10 @@ export default class Profiles extends View {
       else if (e.key === "up" && n) this.at = (this.at + n - 1) % n;
       else if (e.key === "enter") this.open(this.choices()[this.at], cx);
       else return;
+    } else if (this.screen === "form" && e.key === "tab") {
+      const { control, alt, platform } = e.modifiers;
+      if (control || alt || platform) return;
+      this.moveField(e.modifiers.shift ? -1 : 1);
     } else if (this.screen === "hook" && e.key === "enter") {
       this.addHook(cx);
     } else return;
