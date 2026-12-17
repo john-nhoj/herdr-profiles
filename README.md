@@ -8,11 +8,29 @@ Needs Herdr 0.9.5+, Python 3.11+, git 2.31+, and bash or zsh, on Linux or macOS.
 
 ## Setup
 
-1. Link the plugin:
+1. Install the plugin from GitHub:
 
    ```bash
-   herdr plugin link /path/to/herdr-profiles
+   herdr plugin install john-nhoj/herdr-profiles
    ```
+
+   Or, to work on the plugin itself, link a local clone. Your edits then take
+   effect without reinstalling:
+
+   ```bash
+   git clone git@github.com:john-nhoj/herdr-profiles.git
+   herdr plugin link ./herdr-profiles
+   ```
+
+   While this repository is private, `herdr plugin install` needs git access to
+   it. Herdr clones over HTTPS, so if you use SSH keys with GitHub, tell git to
+   use SSH instead:
+
+   ```bash
+   git config --global url."git@github.com:".insteadOf "https://github.com/"
+   ```
+
+   That setting applies to every GitHub HTTPS URL git uses on the machine.
 
 2. Add a key to `~/.config/herdr/config.toml`, then run `herdr server reload-config`:
 
@@ -84,6 +102,13 @@ rows = [["state_icon", "workspace"], ["branch", "git_status", "$profile"]]
   from a space that has one.
 - Values in `profiles.toml` are stored as plain text. The picker creates the file
   readable only by you.
+
+## Updating
+
+```bash
+herdr plugin update john-nhoj.profiles   # installed from GitHub
+git pull                                 # linked clone
+```
 
 ## Troubleshooting
 
