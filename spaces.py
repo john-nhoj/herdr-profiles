@@ -1,37 +1,16 @@
 """Which spaces exist, in terminal Herdr and the Herdr App, and their records."""
 
-import json
-import os
-import socket
-
 import files
 import install
 from core import (
     PLUGIN_ID,
     ProfileError,
-    app_spaces_dir,
-    core_json,
+    app_terminals,
+    call,
     load_config,
     session_dir,
     write_record,
 )
-
-
-def call(method, socket_path=None, **params):
-    """Use the socket rather than the CLI: argv would expose env values in `ps`."""
-    request = {"id": f"{PLUGIN_ID}:{method}", "method": method, "params": params}
-    try:
-        with socket.socket(socket.AF_UNIX) as s:
-            s.settimeout(10)
-            s.connect(socket_path or os.environ["HERDR_SOCKET_PATH"])
-            s.sendall(json.dumps(request).encode() + b"\n")
-            with s.makefile() as replies:
-                response = json.loads(replies.readline())
-    except (OSError, ValueError) as e:
-        raise ProfileError(f"{method}: {e}") from e
-    if "error" in response:
-        raise ProfileError(f"{method}: {response['error'].get('message')}")
-    return response["result"]
 
 
 def show_in_sidebar(workspace_id, name):
@@ -58,12 +37,9 @@ def unrecorded():
     if not install.core_in_use():
         return
     try:
-        for terminal in core_json("ls")["terminals"]:
-            labels = core_json("get", terminal["address"]).get("labels") or {}
-            if space := labels.get("herdr.space"):
-                record = app_spaces_dir() / os.path.basename(space)
-                if not record.exists():
-                    yield record
+        for record, _ in app_terminals():
+            if not record.exists():
+                yield record
     except ProfileError:
         return  # the app's core isn't running
 

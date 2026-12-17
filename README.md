@@ -74,8 +74,8 @@ To check a space, run `echo $HERDR_PROFILE` and `git config user.email` in it.
 ## Default profile
 
 Press `m` on a profile (in the Herdr App, click **Make default**) and every space
-opened after that uses it, however you open it: Herdr's own shortcut, a worktree,
-or the app.
+opened after that uses it, however you open it: Herdr's own shortcut or the app.
+[Worktrees](#worktrees) use their repository's profile first.
 
 - Choosing a profile in the picker still overrides the default. To open a space
   without any, choose **No profile**.
@@ -84,6 +84,16 @@ or the app.
 - Each machine has its own default.
 
 It's the `default = "work"` line at the top of `profiles.toml`.
+
+## Worktrees
+
+A worktree you create or open gets the profile of the space that has its
+repository open, or no profile if that space has none.
+
+- If several spaces have the repository open, those on its main checkout count
+  first, then those on its other worktrees. If they use different profiles, the
+  worktree gets the default.
+- If no open space is in the repository, it gets the default too.
 
 ## Profiles file
 
@@ -123,9 +133,8 @@ rows = [["state_icon", "workspace"], ["branch", "git_status", "$profile"]]
 ## Good to know
 
 - Changes to a profile apply to new shells, not to ones already open.
-- Without a default, only spaces opened from the picker have a profile.
-- A worktree gets the default profile, not the profile of the space it was
-  created from.
+- Without a default, only spaces opened from the picker, and worktrees of their
+  repositories, have a profile.
 - In the Herdr App, helpers that an agent starts with `hc run` don't get the
   profile. Herdr starts those outside the agent's environment.
 - `profiles.toml` is plain text. The plugin creates it readable only by you.

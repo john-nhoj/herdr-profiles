@@ -16,12 +16,14 @@ from core import (
     PLUGIN_ID,
     ProfileError,
     assignments_dir,
+    call,
+    herdr_terminals,
     pin_profile,
     profile_cwd,
     profile_env,
     write_record,
 )
-from spaces import call, show_in_sidebar
+from spaces import show_in_sidebar
 
 
 def create_space(name, profile):
@@ -41,10 +43,12 @@ def create_space(name, profile):
 
 
 def created():
-    """Label a space opened without the picker. Its shells load the default themselves."""
+    """Label a space opened without the picker. Its shells choose the same profile."""
     if install.hook_installed():
         workspace_id = os.environ["HERDR_WORKSPACE_ID"]
-        if name := pin_profile(assignments_dir() / workspace_id):
+        record = assignments_dir() / workspace_id
+        folder = next((f for r, f in herdr_terminals() if r == record), None)
+        if name := pin_profile(record, folder):
             show_in_sidebar(workspace_id, name)
 
 

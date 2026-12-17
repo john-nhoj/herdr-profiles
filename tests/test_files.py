@@ -1,4 +1,5 @@
 import os
+import subprocess
 import sys
 import tempfile
 import tomllib
@@ -7,6 +8,7 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import core
 import files
 import install
 from core import (
@@ -151,6 +153,76 @@ class Default(Base):
         self.assertEqual(pin_profile(early), "a")
         self.assertEqual(pin_profile(late), "b")
         self.assertEqual(pin_profile(none), "")
+
+
+class Worktrees(Base):
+    def setUp(self):
+        super().setUp()
+        config_file().write_text('default = "other"\n[profiles.work]\n[profiles.other]\n')
+        self.repo, self.tree, self.tree2 = (self.home / n for n in ("repo", "tree", "tree2"))
+        identity = ("-c", "user.name=t", "-c", "user.email=t@t")
+        self.git("init", "-q", str(self.repo))
+        self.git("-C", str(self.repo), *identity, "commit", "-q", "--allow-empty", "-m", "x")
+        for tree in (self.tree, self.tree2):
+            self.git("-C", str(self.repo), "worktree", "add", "-q", str(tree))
+        self.terminals = []
+        patch = mock.patch.object(core, "app_terminals", lambda: iter(self.terminals))
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def git(self, *args):
+        subprocess.run(["git", *args], check=True, capture_output=True)
+
+    def space(self, name, folder, profile=None):
+        record = self.home / "spaces" / name
+        if profile is not None:
+            write_record(record, profile)
+        self.terminals.append((record, str(folder)))
+        return record
+
+    def opened(self, folder):
+        return pin_profile(self.space("new", folder), str(folder))
+
+    def test_takes_the_profile_of_its_repository(self):
+        self.space("1", self.repo, "work")
+        self.assertEqual(self.opened(self.tree), "work")
+        self.assertEqual((self.home / "spaces/new").read_text(), "work")
+
+    def test_no_profile_is_taken_over_too(self):
+        self.space("1", self.repo, "")
+        self.assertEqual(self.opened(self.tree), "")
+
+    def test_main_checkout_comes_before_other_worktrees(self):
+        self.space("1", self.tree2, "other")
+        self.space("2", self.repo, "work")
+        self.assertEqual(self.opened(self.tree), "work")
+
+    def test_another_worktree_will_do(self):
+        self.space("1", self.tree2, "work")
+        self.assertEqual(self.opened(self.tree), "work")
+
+    def test_default_when_spaces_disagree_or_there_are_none(self):
+        self.assertEqual(self.opened(self.tree), "other")
+        (self.home / "spaces/new").unlink()
+        self.space("1", self.repo, "work")
+        self.space("2", self.repo, "")
+        self.assertEqual(self.opened(self.tree), "other")
+
+    def test_only_worktrees_look_at_other_spaces(self):
+        self.space("1", self.repo, "work")
+        self.assertEqual(self.opened(self.repo), "other")
+
+    def test_new_tab_does_not_switch_a_space_without_a_profile(self):
+        files.save_default(None)
+        self.space("1", self.repo, "work")
+        self.space("new", self.home)
+        self.assertIsNone(self.opened(self.tree))
+
+    def test_the_first_shell_decides(self):
+        files.save_default(None)
+        self.assertEqual(self.opened(self.tree), "")
+        self.space("1", self.repo, "work")
+        self.assertEqual(pin_profile(self.home / "spaces/new", str(self.tree)), "")
 
 
 class Blocks(Base):

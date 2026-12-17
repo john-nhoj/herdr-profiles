@@ -9,6 +9,7 @@ import os
 import re
 import shlex
 import shutil
+import socket
 import subprocess
 import sys
 import tomllib
@@ -61,6 +62,23 @@ def write_record(record, name):
     record.write_text(name)
 
 
+def call(method, socket_path=None, **params):
+    """Use the socket rather than the CLI: argv would expose env values in `ps`."""
+    request = {"id": f"{PLUGIN_ID}:{method}", "method": method, "params": params}
+    try:
+        with socket.socket(socket.AF_UNIX) as s:
+            s.settimeout(10)
+            s.connect(socket_path or os.environ["HERDR_SOCKET_PATH"])
+            s.sendall(json.dumps(request).encode() + b"\n")
+            with s.makefile() as replies:
+                response = json.loads(replies.readline())
+    except (OSError, ValueError) as e:
+        raise ProfileError(f"{method}: {e}") from e
+    if "error" in response:
+        raise ProfileError(f"{method}: {response['error'].get('message')}")
+    return response["result"]
+
+
 def app_spaces_dir():
     """The Herdr App's space IDs are random, so they need no session."""
     return state_dir() / "app-spaces"
@@ -110,12 +128,83 @@ def current_record():
     return None
 
 
-def pin_profile(record):
-    """The space's profile. One without a record takes the default and keeps it."""
+def app_terminals():
+    """Yield the space's record and the current folder of each terminal in the app."""
+    for terminal in core_json("ls")["terminals"]:
+        try:
+            terminal = core_json("get", terminal["address"])
+        except ProfileError:
+            continue  # it has just closed
+        if space := (terminal.get("labels") or {}).get("herdr.space"):
+            # `cwd` is only where it started.
+            folder = (terminal.get("foreground") or {}).get("cwd") or terminal.get("cwd")
+            yield app_spaces_dir() / os.path.basename(space), folder
+
+
+def herdr_terminals():
+    """The same for each pane in this session of terminal Herdr."""
+    for pane in call("pane.list")["panes"]:
+        yield assignments_dir() / pane["workspace_id"], pane.get("cwd")
+
+
+def git_dirs(folder):
+    """A checkout's own git directory and its repository's, or None outside git.
+
+    They differ only in a linked worktree.
+    """
+    command = ["git", "-C", folder, "rev-parse", "--path-format=absolute"]
+    try:
+        result = subprocess.run(
+            [*command, "--git-dir", "--git-common-dir"],
+            capture_output=True, text=True, timeout=10,
+        )  # fmt: skip
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if result.returncode:
+        return None
+    own, repository = map(os.path.realpath, result.stdout.splitlines())
+    return own, repository
+
+
+def worktree_profile(record, folder):
+    """The profile for a space just opened on a linked worktree, else None.
+
+    Nothing says which space it was opened from, so look for open spaces on the
+    same repository: on its main checkout first, then on its other worktrees.
+    If those disagree, guessing could pick the wrong account; use the default.
+    """
+    dirs = git_dirs(folder) if folder else None
+    if not dirs or dirs[0] == dirs[1]:
+        return None
+    in_herdr = os.environ.get("HERDR_WORKSPACE_ID")
+    terminals = list(herdr_terminals() if in_herdr else app_terminals())
+    if sum(other == record for other, _ in terminals) > 1:
+        return None  # a new tab in a space that started without a profile
+    main, linked = set(), set()
+    for other, place in terminals:
+        if other != record and place and other.is_file():
+            found = git_dirs(place)
+            if found and found[1] == dirs[1]:
+                (main if found[0] == found[1] else linked).add(other.read_text())
+    names = main or linked
+    if len(names) == 1:
+        return names.pop()
+    # "" rather than None: a later shell here must not find another answer.
+    return default_profile(load_config()) or ""
+
+
+def pin_profile(record, folder=None):
+    """The space's profile. One without a record gets one here and keeps it.
+
+    `folder` is where the space was opened. A worktree takes its repository's
+    profile; anything else takes the default.
+    """
     if record.is_file():
         return record.read_text()
-    name = default_profile(load_config())
-    if name:
+    name = worktree_profile(record, folder)
+    if name is None:
+        name = default_profile(load_config())
+    if name is not None:
         write_record(record, name)
     return name
 
@@ -242,7 +331,7 @@ def print_env():
         # The picker started this shell and may not have written the record yet.
         print(f"unset {PENDING}")
         write_record(record, pending)
-    name = pin_profile(record)
+    name = pin_profile(record, os.getcwd())
     if not name:
         return
     profiles = load_profiles()
